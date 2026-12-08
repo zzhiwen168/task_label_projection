@@ -6,6 +6,14 @@ description: |
   Minimal Wave-0 pure-inductive verification method for task_label_projection.
   All preprocessing and model parameters are fitted strictly on input_train;
   input_test cells are inferred independently cell-by-cell with zero transductive fitting.
+references:
+  bibtex: |
+    @misc{wave0_inductive_smoke_2026,
+      title = {Wave0 Inductive L2 Cosine Logistic Regression Smoke Component},
+      author = {Zhang, Zhiwen},
+      year = {2026},
+      howpublished = {\url{https://github.com/zzhiwen168/task_label_projection}}
+    }
 links:
   repository: https://github.com/zzhiwen168/task_label_projection
   documentation: https://github.com/zzhiwen168/task_label_projection

@@ -45,14 +45,17 @@ jobs:
       - name: Build & Run official accuracy and f1 metrics inside Docker (ZERO modifications)
         run: |
           set -euo pipefail
-          /usr/bin/time -v viash run src/metrics/accuracy/config.vsh.yaml -- ---setup cachedbuild \
+          viash run src/metrics/accuracy/config.vsh.yaml -- ---setup cachedbuild
+          /usr/bin/time -v viash run src/metrics/accuracy/config.vsh.yaml -- \
             --input_prediction work_e2e/prediction.h5ad \
             --input_solution resources_test/task_label_projection/cxg_immune_cell_atlas/solution.h5ad \
             --output work_e2e/score_accuracy.h5ad 2>&1 | tee work_e2e/acc_time.log
-          /usr/bin/time -v viash run src/metrics/f1/config.vsh.yaml -- ---setup cachedbuild \
+          viash run src/metrics/f1/config.vsh.yaml -- ---setup cachedbuild
+          /usr/bin/time -v viash run src/metrics/f1/config.vsh.yaml -- \
             --input_prediction work_e2e/prediction.h5ad \
             --input_solution resources_test/task_label_projection/cxg_immune_cell_atlas/solution.h5ad \
             --output work_e2e/score_f1.h5ad 2>&1 | tee work_e2e/f1_time.log
+          ls -lh work_e2e/
 
       - name: Verify schema, obs axis order, finite official metrics & print report
         run: |

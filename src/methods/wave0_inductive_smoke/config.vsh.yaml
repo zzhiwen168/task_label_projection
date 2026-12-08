@@ -1,0 +1,35 @@
+__merge__: /src/api/comp_method.yaml
+name: "wave0_inductive_smoke"
+label: "Wave0 Inductive L2 Cosine LR"
+summary: "Pure-inductive reference-only L2-normalized log-expression multinomial logistic regression smoke component."
+description: |
+  Minimal Wave-0 pure-inductive verification method for task_label_projection.
+  All preprocessing and model parameters are fitted strictly on input_train;
+  input_test cells are inferred independently cell-by-cell with zero transductive fitting.
+references:
+  bibtex: |
+    @misc{wave0_inductive_smoke_2026,
+      title = {Wave0 Inductive L2 Cosine Logistic Regression Smoke Component},
+      author = {Zhang, Zhiwen},
+      year = {2026},
+      howpublished = {\url{https://github.com/zzhiwen168/task_label_projection}}
+    }
+links:
+  repository: https://github.com/zzhiwen168/task_label_projection
+  documentation: https://github.com/zzhiwen168/task_label_projection
+info:
+  preferred_normalization: log_cp10k
+resources:
+  - type: python_script
+    path: script.py
+engines:
+  - type: docker
+    image: openproblems/base_python:1
+    setup:
+      - type: python
+        packages: scikit-learn
+runners:
+  - type: executable
+  - type: nextflow
+    directives:
+      label: [lowtime, lowmem, lowcpu]

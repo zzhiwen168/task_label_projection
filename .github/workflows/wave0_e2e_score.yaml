@@ -1,0 +1,88 @@
+name: Wave0 E2E Viash Build-Run-Score (Label Projection)
+
+on:
+  push:
+    branches:
+      - wave0-ci-smoke
+
+jobs:
+  e2e-build-run-score:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork branch
+        uses: actions/checkout@v4
+
+      - name: Install pinned Viash 0.9.7
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/viash-io/viash/releases/download/0.9.7/viash -o "$HOME/.local/bin/viash"
+          chmod +x "$HOME/.local/bin/viash"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/viash" --version
+
+      - name: Download public resources_test (no secrets)
+        run: |
+          mkdir -p resources_test/task_label_projection/cxg_immune_cell_atlas
+          for f in train.h5ad test.h5ad solution.h5ad prediction.h5ad score.h5ad state.yaml; do
+            curl -fsSL "https://openproblems-data.s3.us-west-2.amazonaws.com/resources_test/task_label_projection/cxg_immune_cell_atlas/$f" \
+              -o "resources_test/task_label_projection/cxg_immune_cell_atlas/$f"
+          done
+          ls -lh resources_test/task_label_projection/cxg_immune_cell_atlas/
+
+      - name: Build & Run wave0_inductive_smoke inside Docker + log wall-time and peak RSS
+        run: |
+          set -euo pipefail
+          mkdir -p work_e2e
+          viash run src/methods/wave0_inductive_smoke/config.vsh.yaml -- ---setup cachedbuild \
+            --input_train resources_test/task_label_projection/cxg_immune_cell_atlas/train.h5ad \
+            --input_test resources_test/task_label_projection/cxg_immune_cell_atlas/test.h5ad \
+            --output work_e2e/prediction.h5ad
+          /usr/bin/time -v viash run src/methods/wave0_inductive_smoke/config.vsh.yaml -- \
+            --input_train resources_test/task_label_projection/cxg_immune_cell_atlas/train.h5ad \
+            --input_test resources_test/task_label_projection/cxg_immune_cell_atlas/test.h5ad \
+            --output work_e2e/prediction.h5ad 2>&1 | tee work_e2e/method_time.log
+
+      - name: Build & Run official accuracy and f1 metrics inside Docker (ZERO modifications)
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v viash run src/metrics/accuracy/config.vsh.yaml -- ---setup cachedbuild \
+            --input_prediction work_e2e/prediction.h5ad \
+            --input_solution resources_test/task_label_projection/cxg_immune_cell_atlas/solution.h5ad \
+            --output work_e2e/score_accuracy.h5ad 2>&1 | tee work_e2e/acc_time.log
+          /usr/bin/time -v viash run src/metrics/f1/config.vsh.yaml -- ---setup cachedbuild \
+            --input_prediction work_e2e/prediction.h5ad \
+            --input_solution resources_test/task_label_projection/cxg_immune_cell_atlas/solution.h5ad \
+            --output work_e2e/score_f1.h5ad 2>&1 | tee work_e2e/f1_time.log
+
+      - name: Verify schema, obs axis order, finite official metrics & print report
+        run: |
+          python3 -m pip install --quiet anndata numpy
+          python3 - <<'PYEOF'
+          import anndata as ad, numpy as np, json, math
+
+          te = ad.read_h5ad("resources_test/task_label_projection/cxg_immune_cell_atlas/test.h5ad")
+          pr = ad.read_h5ad("work_e2e/prediction.h5ad")
+          sa = ad.read_h5ad("work_e2e/score_accuracy.h5ad")
+          sf = ad.read_h5ad("work_e2e/score_f1.h5ad")
+
+          assert list(pr.obs_names) == list(te.obs_names), "obs_names axis order mismatch!"
+          assert "label_pred" in pr.obs.columns, "missing label_pred!"
+          assert pr.uns["dataset_id"] == te.uns["dataset_id"], "dataset_id mismatch!"
+          assert pr.uns["method_id"] == "wave0_inductive_smoke", "method_id mismatch!"
+
+          metrics = {}
+          for s in (sa, sf):
+            ids = list(np.atleast_1d(s.uns["metric_ids"]))
+            vals = list(np.atleast_1d(s.uns["metric_values"]))
+            for k, v in zip(ids, vals):
+              fv = float(v)
+              assert math.isfinite(fv), f"Non-finite metric {k}={v}"
+              metrics[str(k)] = round(fv, 6)
+
+          print("WAVE0_LP_E2E_PASS:", json.dumps({
+            "dataset_id": str(te.uns["dataset_id"]),
+            "n_test_cells": int(te.n_obs),
+            "axis_order_exact": True,
+            "official_metrics": metrics
+          }, indent=2))
+          PYEOF
